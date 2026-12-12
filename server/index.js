@@ -21,8 +21,7 @@ app.get('/', function (req, res) {
 
 // GET /check
 app.get('/check', function (req, res) {
-  console.log(req.query)
-
+  // Magnet links aren't logged: see https://openwebtorrent.com/privacy
   if (!req.query.magnet) return res.send({ error: { code: 404, message: 'Missing magnet link' } })
 
   webtorrentHealth(req.query.magnet, {
