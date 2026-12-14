@@ -24,13 +24,26 @@ app.get('/check', function (req, res) {
   // Magnet links aren't logged: see https://openwebtorrent.com/privacy
   if (!req.query.magnet) return res.send({ error: { code: 404, message: 'Missing magnet link' } })
 
+  let answered = false
+  const answer = function (body) {
+    if (answered) return
+    answered = true
+    res.send(body)
+  }
+
   webtorrentHealth(req.query.magnet, {
-    timeout: 2000
+    timeout: 2000,
+    // Skip empty trackers ("&tr="): bittorrent-tracker throws on them
+    blacklist: [/^\s*$/]
   }, function (err, data) {
-    if (err) return res.send({ error: { code: 500, message: err.message } })
+    if (err) return answer({ error: { code: 500, message: err.message } })
 
     // Send results
-    res.send(data)
+    answer(data)
+  }).catch(function (err) {
+    // Anything else webtorrent-health throws comes back as a rejected promise,
+    // which would otherwise stop the whole server
+    answer({ error: { code: 500, message: err.message } })
   })
 })
 
