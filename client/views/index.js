@@ -65,18 +65,34 @@ module.exports = function () {
     }
   }
 
-  function getHealth (magnetLink, callback) {
+  function getHealth (magnetLink, onResult) {
     console.log('Getting health of: ' + magnetLink)
+
+    const failed = function (message) {
+      onResult({ error: { message } })
+    }
 
     const xmlhttp = new XMLHttpRequest()
     xmlhttp.open('GET', '/check?magnet=' + encodeURIComponent(magnetLink))
-    xmlhttp.send(null)
-    xmlhttp.onreadystatechange = function () {
-      if (this.readyState === 4 && this.status === 200) {
-        const response = JSON.parse(this.responseText)
-        if (callback) callback(response)
-      }
+    xmlhttp.timeout = 30000
+    xmlhttp.onload = function () {
+      let response
+      try {
+        response = JSON.parse(this.responseText)
+      } catch (err) {}
+
+      // Errors come with their own status (400, 503...) and a message
+      if (response && response.error) return onResult(response)
+      if (this.status !== 200 || !response) return failed('The checker is not available right now, try again in a moment')
+      onResult(response)
     }
+    xmlhttp.onerror = function () {
+      failed('Could not reach the checker, check your connection')
+    }
+    xmlhttp.ontimeout = function () {
+      failed('The checker took too long to answer, try again in a moment')
+    }
+    xmlhttp.send(null)
   }
 
   function showResponse (response) {

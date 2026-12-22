@@ -26,6 +26,33 @@ unknown command and builds nothing.)
 npm start
 ```
 
+## How a check works
+
+`GET /check?magnet=...` scrapes the trackers listed in the magnet link (HTTP,
+UDP and WebSocket) and answers with the seeders and peers each one reports.
+
+Because the link chooses which trackers are contacted, the server limits what
+a check can do:
+
+- Trackers on loopback, private or otherwise non-public addresses are refused
+  (`server/addresses.js`), so a link can't make the server call itself or its
+  own network. Redirects are not followed.
+- Only the first 20 trackers of a link are scraped. Each gets 2 seconds, and
+  its connection is closed when it answers or when the time is up.
+- At most 25 checks run at once; beyond that the answer is `503`.
+
+Errors come with an HTTP status (`400` for a bad link, `503` when busy) and a
+body like `{ "error": { "code": 400, "message": "..." } }`.
+
+## Test
+
+```sh
+npm test
+```
+
+Runs the linter and the tests in `test/`, which start fake trackers on
+`127.0.0.1`.
+
 ## License
 
 MIT. Copyright (c) [Alex](http://github.com/alxhotel)
