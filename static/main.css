@@ -122,6 +122,45 @@ a {
 	opacity: 0.5;
 }
 
+#results .note {
+	color: var(--muted);
+	font-size: 13px;
+	margin: 12px 0;
+}
+
+#trackers {
+	margin: 20px auto 0;
+	max-width: 100%;
+	border-collapse: collapse;
+	font-size: 14px;
+	text-align: left;
+}
+
+#trackers th,
+#trackers td {
+	padding: 4px 12px;
+	border-bottom: 1px solid var(--rule);
+}
+
+#trackers th {
+	color: var(--muted);
+	font-weight: normal;
+}
+
+/* Tracker URLs are long and have no spaces */
+#trackers td:first-child {
+	overflow-wrap: anywhere;
+}
+
+#trackers th:not(:first-child),
+#trackers td:not(:first-child) {
+	text-align: right;
+}
+
+#trackers .tracker-error {
+	color: var(--muted);
+}
+
 .separator {
 	position: relative;
 	text-transform: uppercase;

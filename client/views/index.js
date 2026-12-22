@@ -66,14 +66,14 @@ module.exports = function () {
   }
 
   function getHealth (magnetLink, onResult) {
-    console.log('Getting health of: ' + magnetLink)
-
     const failed = function (message) {
       onResult({ error: { message } })
     }
 
     const xmlhttp = new XMLHttpRequest()
-    xmlhttp.open('GET', '/check?magnet=' + encodeURIComponent(magnetLink))
+    // In the body, not the URL: URLs are what proxies and logs tend to keep
+    xmlhttp.open('POST', '/check')
+    xmlhttp.setRequestHeader('Content-Type', 'application/json')
     xmlhttp.timeout = 30000
     xmlhttp.onload = function () {
       let response
@@ -92,62 +92,47 @@ module.exports = function () {
     xmlhttp.ontimeout = function () {
       failed('The checker took too long to answer, try again in a moment')
     }
-    xmlhttp.send(null)
+    xmlhttp.send(JSON.stringify({ magnet: magnetLink }))
   }
 
   function showResponse (response) {
     hideLoading()
 
-    // Log response
-    console.log(response)
-
-    const results = {
-      webtorrent: {
-        num_trackers: 0,
-        seeders: 0,
-        peers: 0
-      },
-      bittorrent: {
-        num_trackers: 0,
-        seeders: 0,
-        peers: 0
-      }
+    // The server reports, per network, the highest count any tracker gave.
+    // No tracker of a network answered: show a dash, not a zero.
+    const show = function (selector, network, key) {
+      const element = document.querySelector(selector)
+      const known = network.trackers > 0
+      element.textContent = known ? network[key] : '–'
+      element.classList.toggle('translucent', !known)
     }
+    show('#webtorrent-peers', response.webtorrent, 'peers')
+    show('#webtorrent-seeders', response.webtorrent, 'seeds')
+    show('#bittorrent-peers', response.bittorrent, 'peers')
+    show('#bittorrent-seeders', response.bittorrent, 'seeds')
 
-    for (let i = 0; i < response.extra.length; i++) {
-      const info = response.extra[i]
-      if (info.error) continue
-
-      let torrent
-      if (info.tracker.indexOf('wss') >= 0) {
-        torrent = results.webtorrent
+    // What each tracker said
+    const rows = document.querySelector('#trackers tbody')
+    rows.textContent = ''
+    for (const info of response.extra) {
+      const row = rows.insertRow()
+      row.insertCell().textContent = info.tracker
+      if (info.error) {
+        const cell = row.insertCell()
+        cell.colSpan = 2
+        cell.className = 'tracker-error'
+        cell.textContent = info.error
       } else {
-        torrent = results.bittorrent
+        row.insertCell().textContent = info.seeds
+        row.insertCell().textContent = info.peers
       }
-
-      torrent.num_trackers++
-      torrent.seeders += info.seeds
-      torrent.peers += info.peers
     }
 
-    // Calculate average
-    if (results.webtorrent.num_trackers === 0) results.webtorrent.num_trackers = 1
-    if (results.bittorrent.num_trackers === 0) results.bittorrent.num_trackers = 1
-    results.webtorrent.seeders = Math.round(results.webtorrent.seeders / results.webtorrent.num_trackers)
-    results.webtorrent.peers = Math.round(results.webtorrent.peers / results.webtorrent.num_trackers)
-    results.bittorrent.seeders = Math.round(results.bittorrent.seeders / results.bittorrent.num_trackers)
-    results.bittorrent.peers = Math.round(results.bittorrent.peers / results.bittorrent.num_trackers)
-
-    // Show numbers
-    const webtorrentPeers = document.querySelector('#webtorrent-peers')
-    const webtorrentSeeders = document.querySelector('#webtorrent-seeders')
-    const bittorrentPeers = document.querySelector('#bittorrent-peers')
-    const bittorrentSeeders = document.querySelector('#bittorrent-seeders')
-
-    webtorrentPeers.textContent = results.webtorrent.peers
-    webtorrentSeeders.textContent = results.webtorrent.seeders
-    bittorrentPeers.textContent = results.bittorrent.peers
-    bittorrentSeeders.textContent = results.bittorrent.seeders
+    const skipped = document.querySelector('#skipped')
+    skipped.style.display = response.skipped_trackers ? 'block' : 'none'
+    skipped.textContent = response.skipped_trackers
+      ? response.skipped_trackers + ' more trackers in this link were not checked'
+      : ''
 
     // Show results
     const resultsBox = document.querySelector('#results')

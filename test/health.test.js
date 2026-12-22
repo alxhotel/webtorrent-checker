@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert')
 
 const { checkHealth, InvalidRequest } = require('../server/health')
-const { INFO_HASH, COUNTS, httpTracker, udpTracker, wsTracker, silentTcp, magnet } = require('./trackers')
+const { INFO_HASH, COUNTS, bencodedScrape, httpTracker, udpTracker, wsTracker, silentTcp, magnet } = require('./trackers')
 
 // The fake trackers are on 127.0.0.1, which the checker refuses by default
 const local = { isAllowed: () => true, timeout: 500 }
@@ -27,6 +27,33 @@ test('scrapes HTTP, UDP and WebSocket trackers', async (t) => {
   // The HTTP scrape goes to /scrape with the info hash as escaped bytes
   const escaped = INFO_HASH.match(/../g).map((byte) => '%' + byte).join('')
   assert.deepStrictEqual(trackers[0].requests, ['/scrape?info_hash=' + escaped])
+})
+
+test('reports the highest count any tracker gives, per network', async (t) => {
+  const counting = (complete, incomplete) => httpTracker((req, res) => res.end(bencodedScrape({ complete, incomplete, downloaded: 0 })))
+  const trackers = [
+    await counting(2, 40),
+    await counting(90, 7),
+    await wsTracker('answer', { complete: 4, incomplete: 1, downloaded: 0 }),
+    await wsTracker('answer', { complete: 3, incomplete: 6, downloaded: 0 }),
+    await wsTracker('drop')
+  ]
+  t.after(() => Promise.all(trackers.map((tracker) => tracker.close())))
+
+  const health = await checkHealth(magnet(...trackers.map((tracker) => tracker.url)), local)
+  assert.deepStrictEqual(health.bittorrent, { seeds: 90, peers: 40, trackers: 2 })
+  assert.deepStrictEqual(health.webtorrent, { seeds: 4, peers: 6, trackers: 2 })
+  assert.deepStrictEqual([health.seeds, health.peers], [90, 40])
+})
+
+test('a network no tracker answered for has no counts', async (t) => {
+  const tracker = await httpTracker()
+  const dropping = await wsTracker('drop')
+  t.after(() => Promise.all([tracker.close(), dropping.close()]))
+
+  const health = await checkHealth(magnet(tracker.url, dropping.url), local)
+  assert.deepStrictEqual(health.bittorrent, { seeds: COUNTS.complete, peers: COUNTS.incomplete, trackers: 1 })
+  assert.deepStrictEqual(health.webtorrent, { seeds: 0, peers: 0, trackers: 0 })
 })
 
 test('trackers on the server itself are refused, without contacting them', async (t) => {

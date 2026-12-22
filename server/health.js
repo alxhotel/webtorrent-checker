@@ -1,5 +1,5 @@
-// The health of a torrent: scrape every tracker in a magnet link and average
-// what they report.
+// The health of a torrent: scrape every tracker in a magnet link and report
+// the highest counts any of them gives.
 
 const { isPublicAddress } = require('./addresses')
 const { scrapers, TrackerError } = require('./scrape')
@@ -82,12 +82,26 @@ async function checkHealth (magnet, opts = {}) {
     }
   }))
 
+  // Trackers of one torrent mostly see the same peers, so the counts can't be
+  // added up, and averaging lets a tracker that knows few peers hide the ones
+  // another knows. The highest count is the most peers known to be there.
+  const highest = (infos) => ({
+    seeds: Math.max(0, ...infos.map((info) => info.seeds)),
+    peers: Math.max(0, ...infos.map((info) => info.peers)),
+    trackers: infos.length
+  })
   const answered = extra.filter((info) => !info.error)
-  const average = (key) => answered.length === 0
-    ? 0
-    : Math.round(answered.reduce((sum, info) => sum + info[key], 0) / answered.length)
+  // Browsers reach peers only through WebSocket trackers
+  const isWebtorrent = (info) => /^wss?:/i.test(info.tracker)
+  const overall = highest(answered)
 
-  const health = { seeds: average('seeds'), peers: average('peers'), extra }
+  const health = {
+    seeds: overall.seeds,
+    peers: overall.peers,
+    webtorrent: highest(answered.filter(isWebtorrent)),
+    bittorrent: highest(answered.filter((info) => !isWebtorrent(info))),
+    extra
+  }
   if (all.length > trackers.length) health.skipped_trackers = all.length - trackers.length
   return health
 }

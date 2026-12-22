@@ -24,17 +24,26 @@ block body
 			#bittorrent-results
 				ul
 					li BitTorrent
-					li Peers:
+					li Peers:&nbsp;
 						span(id='bittorrent-peers') 0
-					li Seeders:
+					li Seeders:&nbsp;
 						span(id='bittorrent-seeders') 0
 			#webtorrent-results
 				ul
 					li WebTorrent
-					li Peers:
+					li Peers:&nbsp;
 						span(id='webtorrent-peers') 0
-					li Seeders:
+					li Seeders:&nbsp;
 						span(id='webtorrent-seeders') 0
+			p.note The highest count any tracker reports for each network
+			table#trackers
+				thead
+					tr
+						th Tracker
+						th Seeders
+						th Peers
+				tbody
+			p#skipped.note(style='display: none;')
 	footer
 		p
 			small Powered by <a href="https://webtorrent.io" target="_blank">WebTorrent</a> · <a href="https://openwebtorrent.com/privacy">Privacy</a>

@@ -10,8 +10,51 @@ async function start (t, opts) {
   })
   t.after(() => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve) }))
   const base = `http://127.0.0.1:${server.address().port}`
-  return (magnetLink) => fetch(base + '/check' + (magnetLink === undefined ? '' : '?magnet=' + encodeURIComponent(magnetLink)))
+  const check = (magnetLink) => fetch(base + '/check' + (magnetLink === undefined ? '' : '?magnet=' + encodeURIComponent(magnetLink)))
+  check.base = base
+  check.post = (body, type = 'application/json') => fetch(base + '/check', {
+    method: 'POST',
+    headers: { 'content-type': type },
+    body: typeof body === 'string' ? body : JSON.stringify(body)
+  })
+  return check
 }
+
+test('POST /check takes the magnet link in the body', async (t) => {
+  const tracker = await httpTracker()
+  t.after(() => tracker.close())
+  const check = await start(t)
+
+  const res = await check.post({ magnet: magnet(tracker.url) })
+  assert.strictEqual(res.status, 200)
+  const health = await res.json()
+  assert.strictEqual(health.seeds, COUNTS.complete)
+  assert.deepStrictEqual(health.bittorrent, { seeds: COUNTS.complete, peers: COUNTS.incomplete, trackers: 1 })
+
+  for (const [res, message] of [
+    [await check.post({}), 'Missing magnet link'],
+    [await check.post({ magnet: 5 }), 'Missing magnet link'],
+    [await check.post('magnet:?x', 'text/plain'), 'Missing magnet link'],
+    [await check.post('{"magnet":'), 'Invalid request'],
+    [await check.post({ magnet: 'hello' }), 'Invalid torrent file or magnet link'],
+    [await check.post({ magnet: 'magnet:?' + 'x'.repeat(9000) }), 'Magnet link too long'],
+    [await check.post({ magnet: 'magnet:?' + 'x'.repeat(90000) }), 'Magnet link too long']
+  ]) {
+    assert.strictEqual(res.status, 400, message)
+    assert.deepStrictEqual(await res.json(), { error: { code: 400, message } })
+  }
+})
+
+test('the page links its script and styles by a fingerprint of their content', async (t) => {
+  const check = await start(t)
+  const page = await (await fetch(check.base + '/')).text()
+
+  const css = page.match(/href="(\/main\.css\?v=[0-9a-f]{12})"/)
+  assert.ok(css, 'main.css is versioned')
+  assert.strictEqual((await fetch(check.base + css[1])).status, 200)
+  // bundle.js is built, not in git: versioned when it exists
+  assert.match(page, /src="\/bundle\.js(\?v=[0-9a-f]{12})?"/)
+})
 
 test('GET /check answers with the health of the torrent', async (t) => {
   const tracker = await httpTracker()

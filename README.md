@@ -28,8 +28,28 @@ npm start
 
 ## How a check works
 
-`GET /check?magnet=...` scrapes the trackers listed in the magnet link (HTTP,
-UDP and WebSocket) and answers with the seeders and peers each one reports.
+`POST /check` with a JSON body `{ "magnet": "magnet:?..." }` scrapes the
+trackers listed in the magnet link (HTTP, UDP and WebSocket). `GET
+/check?magnet=...` does the same; the page uses `POST` so the link stays out
+of the URL.
+
+The answer lists what each tracker reports (`extra`) and, for BitTorrent and
+for WebTorrent (`ws:` and `wss:` trackers), the highest seeder and peer count
+any tracker gave:
+
+```json
+{
+  "seeds": 90,
+  "peers": 40,
+  "bittorrent": { "seeds": 90, "peers": 40, "trackers": 2 },
+  "webtorrent": { "seeds": 4, "peers": 6, "trackers": 1 },
+  "extra": [{ "tracker": "udp://...", "seeds": 90, "peers": 7, "downloads": 120, "response_time": 31 }]
+}
+```
+
+Trackers of one torrent mostly see the same peers, so their counts are not
+added up; and they are not averaged, because a tracker that knows few peers
+would hide the ones another knows.
 
 Because the link chooses which trackers are contacted, the server limits what
 a check can do:

@@ -13,11 +13,11 @@ const COUNTS = { complete: 5, downloaded: 9, incomplete: 3 }
 const listening = (server, ...args) => new Promise((resolve) => server.listen(...args, resolve))
 
 // A bencoded scrape reply for INFO_HASH
-function bencodedScrape () {
+function bencodedScrape (counts = COUNTS) {
   return Buffer.concat([
     Buffer.from('d5:filesd20:'),
     INFO_HASH_BYTES,
-    Buffer.from(`d8:completei${COUNTS.complete}e10:downloadedi${COUNTS.downloaded}e10:incompletei${COUNTS.incomplete}eeee`)
+    Buffer.from(`d8:completei${counts.complete}e10:downloadedi${counts.downloaded}e10:incompletei${counts.incomplete}eeee`)
   ])
 }
 
@@ -63,7 +63,7 @@ async function udpTracker (mode = 'answer') {
 }
 
 // mode: 'answer', 'silent' (accepts, never replies), 'drop' (closes at once)
-async function wsTracker (mode = 'answer') {
+async function wsTracker (mode = 'answer', counts = COUNTS) {
   const tracker = { hits: 0, closed: 0 }
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   server.on('connection', (socket) => {
@@ -73,7 +73,7 @@ async function wsTracker (mode = 'answer') {
     socket.on('message', (data) => {
       if (mode === 'silent') return
       const message = JSON.parse(data)
-      socket.send(JSON.stringify({ action: 'scrape', files: { [message.info_hash]: COUNTS } }))
+      socket.send(JSON.stringify({ action: 'scrape', files: { [message.info_hash]: counts } }))
     })
   })
   await new Promise((resolve) => server.on('listening', resolve))
@@ -109,4 +109,4 @@ async function silentTcp () {
 
 const magnet = (...trackers) => `magnet:?xt=urn:btih:${INFO_HASH}` + trackers.map((t) => '&tr=' + encodeURIComponent(t)).join('')
 
-module.exports = { INFO_HASH, COUNTS, httpTracker, udpTracker, wsTracker, silentTcp, magnet }
+module.exports = { INFO_HASH, COUNTS, bencodedScrape, httpTracker, udpTracker, wsTracker, silentTcp, magnet }
